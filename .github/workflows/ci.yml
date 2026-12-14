@@ -32,6 +32,11 @@ jobs:
           node-version: '26'
       - name: Install Task
         uses: go-task/setup-task@v2
+      - name: Set up TinyGo
+        if: matrix.os == 'ubuntu-latest'
+        uses: acifani/setup-tinygo@v3
+        with:
+          tinygo-version: '0.45.0'
       - name: Check, vet, and test
         run: task ci
       - name: Fuzz briefly
@@ -39,4 +44,6 @@ jobs:
         run: task fuzz-smoke
       - name: Build the browser demos
         if: matrix.os == 'ubuntu-latest'
-        run: task web:build
+        run: |
+          task web:build TOOLCHAIN=tinygo
+          task web:build

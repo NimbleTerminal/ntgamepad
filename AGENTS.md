@@ -20,7 +20,8 @@ widening the public API.
   Windows and `js/wasm`. System libraries are reached through goffi, on
   macOS only; `task cross` holds that the others do not link it.
 - **Dependencies**: the library depends on goffi and nothing else. Bubble
-  Tea, booba and ntpicture belong to `examples/`, a module of its own.
+  Tea, booba and ntpicture belong to `examples/`, a module of its own. Keep
+  `go.mod` on Go 1.26.x (`goffi v0.6.8`) while TinyGo 0.45 targets Go <= 1.26.
 - **One layout.** Every platform reports the W3C Standard Gamepad: sticks in
   [-1, 1] with +X right and **+Y up**, triggers in [0, 1], sixteen buttons.
   Buttons are named by position (`ButtonSouth`), never by the letter a
@@ -77,16 +78,20 @@ has been tried apart from what has only been compiled:
 ## Verification
 
 - `task ci` is the gate: format, tidy, vet for six targets, the tests of the
-  library and of `examples/`, and, on Unix when Node is installed,
-  `task test:wasm` (Go's Node runner is a shell script, skipped on Windows).
-- `task test:wasm` runs the browser reader itself, compiled to WebAssembly,
-  in Node against a made-up `navigator.getGamepads`. Touching
-  `gamepad_js.go` without it is unverified.
+  library and of `examples/`, on Unix when Node is installed `task test:wasm`
+  (Go's Node runner is a shell script, skipped on Windows), and when TinyGo
+  (>= 0.45.0) is installed `task check:tinygo` (`-target=wasm -gc=boehm`).
+- `task test:wasm` and `task test:tinygo` run the browser reader itself,
+  compiled to WebAssembly with Go and TinyGo (`-gc=boehm`), in Node against a
+  made-up `navigator.getGamepads`. Touching `gamepad_js.go` without it is
+  unverified.
 - `task fuzz-smoke` discovers and runs every `Fuzz*` target briefly.
   Everything that decodes bytes from a device or a browser has one; a new
   decoder gets one.
 - `task web:build` builds both browser demos (`examples/pad` via booba and
-  `cmd/ntgamepad-web`).
+  `cmd/ntgamepad-web`). Pass `TOOLCHAIN=tinygo` for TinyGo (`-gc=boehm
+  -no-debug`, paired with `booba-assets --toolchain tinygo`); keep
+  `web/site.js` compatible with both `wasm_exec.js` lifecycles.
 - `task probe` and `task pad` are the checks with a controller attached.
 - Tests state the behaviour they hold, in a comment, and never call `Open`
   to mean "a controller is there": hardware is absent in CI.

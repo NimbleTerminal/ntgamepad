@@ -238,8 +238,9 @@ renditions of the controller, switched with `g`:
 - **Cells:** the same in terminal cells, for any terminal.
 
 ```sh
-task pad                # in this terminal
-task web:serve          # in a browser, at http://127.0.0.1:8017/
+task pad                          # in this terminal
+task web:serve                    # in a browser, at http://127.0.0.1:8017/
+task web:serve TOOLCHAIN=tinygo   # smaller WASM via TinyGo 0.45+ (-gc=boehm)
 ```
 
 It is also published at <https://nimbleterminal.github.io/ntgamepad/>.
@@ -272,12 +273,13 @@ Switch 2 and DualSense reports, and USB descriptors. Open work is in
 [ROADMAP.md](./ROADMAP.md).
 
 ```sh
-task ci                 # the full gate
+task ci                 # the full gate (includes TinyGo -gc=boehm checks when installed)
 task fuzz-smoke         # every fuzz target, 5s each (override with FUZZTIME=30s)
 task test:wasm          # the browser reader, as WebAssembly, in Node
+task test:tinygo        # the browser reader and viewer, via TinyGo (-gc=boehm), in Node
 task probe              # print what the attached controllers report
 task pad                # the controller viewer, in this terminal
-task web:serve          # build and serve the browser demos
+task web:serve          # build and serve the browser demos (pass TOOLCHAIN=tinygo for TinyGo)
 ```
 
 Contributions and feedback are welcome. Please adhere to our

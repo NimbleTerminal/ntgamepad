@@ -8,6 +8,17 @@ env:
 
 vars:
   FUZZTIME: 5s
+  TOOLCHAIN: '{{.TOOLCHAIN | default "go"}}'
+  TINYGO_MIN: 0.45.0
+  TINYGO_CHECK: |
+    tinygo_version=$(tinygo version 2>/dev/null | awk '{print $3}')
+    case "$tinygo_version" in
+      ''|*[!0-9.]*|.*|*.) echo "ntgamepad needs a TinyGo release of {{.TINYGO_MIN}} or newer; tinygo version says: $(tinygo version 2>&1)"; exit 1 ;;
+    esac
+    if [ "$(printf '%s\n%s\n' '{{.TINYGO_MIN}}' "$tinygo_version" | sort -t. -k1,1n -k2,2n -k3,3n | head -n 1)" != '{{.TINYGO_MIN}}' ]; then
+      echo "ntgamepad needs TinyGo {{.TINYGO_MIN}} or newer, not $tinygo_version"
+      exit 1
+    fi
 
 tasks:
   default:
@@ -78,6 +89,20 @@ tasks:
     cmds:
       - GOOS=js GOARCH=wasm go test -mod=readonly -count=1 -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" .
 
+  test:tinygo:
+    desc: 'Run the browser reader and viewer tests, compiled with TinyGo (-gc=boehm), in Node'
+    preconditions:
+      - sh: command -v node
+        msg: 'task test:tinygo needs Node.js'
+      - sh: command -v tinygo
+        msg: 'task test:tinygo needs TinyGo'
+    cmds:
+      - |
+        {{.TINYGO_CHECK | indent 8 | trim}}
+        export GOTOOLCHAIN="${GOTOOLCHAIN:-$(awk '$1 == "go" { print "go" $2; exit }' go.mod)}"
+        tinygo test -target=wasm -gc=boehm .
+        (cd examples && tinygo test -target=wasm -gc=boehm ./pad)
+
   screenshots:
     desc: 'Regenerate docs/images/pad-*.png from the controller viewer''s render test'
     cmds:
@@ -89,15 +114,30 @@ tasks:
       - go run ./cmd/ntgamepad-probe {{.CLI_ARGS}}
 
   web:build:
-    desc: 'Build the browser demos into web/: the terminal viewer (through booba) and the plain HTML page'
+    desc: 'Build the browser demos into web/: the terminal viewer (through booba) and the plain HTML page (TOOLCHAIN=go|tinygo)'
     cmds:
       - mkdir -p web/demos
-      - GOOS=js GOARCH=wasm go -C examples build -o ../web/demos/pad.wasm ./pad
-      - go -C examples tool booba-assets --no-index ../web
-      - GOOS=js GOARCH=wasm go build -o web/demo.wasm ./cmd/ntgamepad-web
+      - |
+        case "{{.TOOLCHAIN}}" in
+          go)
+            GOOS=js GOARCH=wasm go -C examples build -mod=readonly -o ../web/demos/pad.wasm ./pad
+            GOOS=js GOARCH=wasm go build -mod=readonly -o web/demo.wasm ./cmd/ntgamepad-web
+            ;;
+          tinygo)
+            {{.TINYGO_CHECK | indent 12 | trim}}
+            export GOTOOLCHAIN="${GOTOOLCHAIN:-$(awk '$1 == "go" { print "go" $2; exit }' go.mod)}"
+            (cd examples && tinygo build -target=wasm -gc=boehm -no-debug -o ../web/demos/pad.wasm ./pad)
+            tinygo build -target=wasm -gc=boehm -no-debug -o web/demo.wasm ./cmd/ntgamepad-web
+            ;;
+          *)
+            printf 'unknown TOOLCHAIN %q: expected go or tinygo\n' "{{.TOOLCHAIN}}" >&2
+            exit 2
+            ;;
+        esac
+      - go -C examples tool booba-assets --toolchain "{{.TOOLCHAIN}}" --no-index ../web
 
   web:serve:
-    desc: 'Build the browser demos and serve them at http://127.0.0.1:8017/'
+    desc: 'Build the browser demos and serve them at http://127.0.0.1:8017/ (TOOLCHAIN=go|tinygo)'
     deps: [web:build]
     cmds:
       - python3 -m http.server 8017 --bind 127.0.0.1 --directory web
@@ -126,4 +166,22 @@ tasks:
           task test:wasm
         else
           echo "node not found, skipping the WebAssembly tests"
+        fi
+      - task: check:tinygo
+
+  check:tinygo:
+    desc: 'Test and build the browser packages with TinyGo (-gc=boehm) when tinygo is installed'
+    cmds:
+      - |
+        if command -v tinygo >/dev/null 2>&1; then
+          {{.TINYGO_CHECK | indent 10 | trim}}
+          export GOTOOLCHAIN="${GOTOOLCHAIN:-$(awk '$1 == "go" { print "go" $2; exit }' go.mod)}"
+          if [ "$(go env GOHOSTOS)" != windows ] && command -v node >/dev/null 2>&1; then
+            tinygo test -target=wasm -gc=boehm .
+            (cd examples && tinygo test -target=wasm -gc=boehm ./pad)
+          fi
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          (cd examples && tinygo build -target=wasm -gc=boehm -no-debug -o "$tmp/pad.wasm" ./pad)
+          tinygo build -target=wasm -gc=boehm -no-debug -o "$tmp/demo.wasm" ./cmd/ntgamepad-web
         fi
