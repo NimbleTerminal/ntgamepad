@@ -263,7 +263,8 @@ ntpicture are not dependencies of the library.
   (`task web:build TOOLCHAIN=tinygo`, paired with `booba-assets --toolchain tinygo`).
   Use `-gc=boehm` for sustained frame-rate UI allocation in the browser.
 - **Linux (`GOOS=linux`)**: the `/dev/input/js*` reader builds and passes unit
-  tests natively with TinyGo.
+  tests natively with TinyGo (pass `-tags=noasm` on `amd64` when building
+  `examples/pad`, so `golang.org/x/image/vector` selects its pure-Go path).
 - **macOS and WASI (`wasip1`, `wasip2`)**: build and pass unit tests under
   TinyGo without linking `goffi`, reporting `NoteUnsupportedPlatform` at
   runtime (macOS controller frameworks require standard Go's `goffi` bridge).

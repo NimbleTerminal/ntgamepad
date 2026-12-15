@@ -142,7 +142,7 @@ tasks:
             status=0
             case $tc in
               gc) (cd "$root/$dir" && go test -mod=readonly -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
-              tinygo) (cd "$root/$dir" && tinygo test -opt=2 -gc=boehm -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
+              tinygo) (cd "$root/$dir" && tinygo test -opt=2 -gc=boehm -tags=noasm -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
               gc-js) (cd "$root/$dir" && GOOS=js GOARCH=wasm go test -mod=readonly -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
               gc-wasip1) (cd "$root/$dir" && GOOS=wasip1 GOARCH=wasm go test -mod=readonly -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
               tinygo-js) (cd "$root/$dir" && tinygo test -target=wasm -opt=2 -gc=boehm -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
@@ -209,8 +209,8 @@ tasks:
         {{.TINYGO_CHECK | indent 8 | trim}}
         export GOTOOLCHAIN="${GOTOOLCHAIN:-$(awk '$1 == "go" { print "go" $2; exit }' go.mod)}"
         tinygo test -gc=precise -tags="runtime_asserts noasm" ./...
-        tinygo test -gc=boehm ./...
-        (cd examples && tinygo test -gc=boehm ./pad)
+        tinygo test -gc=boehm -tags=noasm ./...
+        (cd examples && tinygo test -gc=boehm -tags=noasm ./pad)
         tinygo test -target=wasm -gc=boehm .
         (cd examples && tinygo test -target=wasm -gc=boehm ./pad)
         tmp="$(mktemp -d)"
@@ -316,8 +316,8 @@ tasks:
           {{.TINYGO_CHECK | indent 10 | trim}}
           export GOTOOLCHAIN="${GOTOOLCHAIN:-$(awk '$1 == "go" { print "go" $2; exit }' go.mod)}"
           tinygo test -gc=precise -tags="runtime_asserts noasm" ./...
-          tinygo test -gc=boehm ./...
-          (cd examples && tinygo test -gc=boehm ./pad)
+          tinygo test -gc=boehm -tags=noasm ./...
+          (cd examples && tinygo test -gc=boehm -tags=noasm ./pad)
           if [ "$(go env GOHOSTOS)" != windows ] && command -v node >/dev/null 2>&1; then
             tinygo test -target=wasm -gc=boehm .
             (cd examples && tinygo test -target=wasm -gc=boehm ./pad)
@@ -337,6 +337,7 @@ tasks:
           fi
           tinygo build -o "$tmp/probe" ./cmd/ntgamepad-probe
           GOOS=linux GOARCH=amd64 tinygo build -o "$tmp/probe-linux" ./cmd/ntgamepad-probe
+          (cd examples && GOOS=linux GOARCH=amd64 tinygo build -gc=boehm -tags=noasm -o "$tmp/pad-linux" ./pad)
           (cd examples && tinygo build -target=wasm -opt=2 -gc=boehm -no-debug -o "$tmp/pad.wasm" ./pad)
           tinygo build -target=wasm -opt=2 -gc=boehm -no-debug -o "$tmp/demo.wasm" ./cmd/ntgamepad-web
         fi

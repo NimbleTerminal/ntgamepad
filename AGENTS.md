@@ -85,8 +85,10 @@ has been tried apart from what has only been compiled:
   library and of `examples/`, on Unix when Node is installed `task test:wasm`
   (Go's Node runner is a shell script, skipped on Windows), and when TinyGo
   (>= 0.45.0) is installed `task check:tinygo` (native `-gc=precise
-  -tags="runtime_asserts noasm"` and `-gc=boehm`, `js/wasm -gc=boehm`,
-  `wasip1`/`wasip2`, Linux cross-build, and browser WASM builds).
+  -tags="runtime_asserts noasm"` and `-gc=boehm -tags=noasm`, `js/wasm
+  -gc=boehm`, `wasip1`/`wasip2`, Linux cross-build, and browser WASM builds;
+  `-tags=noasm` keeps `golang.org/x/image/vector` in `examples/pad` portable on
+  `amd64`).
 - `task test:wasm` and `task test:tinygo` run the browser reader itself,
   compiled to WebAssembly with Go and TinyGo (`-gc=boehm`), in Node against a
   made-up `navigator.getGamepads` (and `test:tinygo` also runs native and WASI

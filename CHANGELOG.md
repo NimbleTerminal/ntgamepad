@@ -14,9 +14,10 @@
   - Guarded macOS `goffi` files behind `!tinygo` and excluded WASI/WebAssembly
     build tags from `gamepad_linux.go` (including TinyGo's `wasip2`, which sets
     `GOOS=linux`) so native macOS, Linux, `wasip1`, and `wasip2` TinyGo builds
-    and tests (`-gc=precise -tags="runtime_asserts noasm"` and `-gc=boehm`)
-    pass without linking `goffi`; TinyGo on Linux retains the `/dev/input/js*`
-    reader while macOS and WASI report `NoteUnsupportedPlatform`.
+    and tests (`-gc=precise -tags="runtime_asserts noasm"` and
+    `-gc=boehm -tags=noasm`) pass without linking `goffi`; TinyGo on Linux
+    retains the `/dev/input/js*` reader while macOS and WASI report
+    `NoteUnsupportedPlatform`.
 - Updated `examples/` to `booba v0.14.0`, upstream `charm.land/bubbletea/v2
   v2.3.0` (removing the Bubble Tea fork `replace`), `ntpicture v0.3.1`, and
   `charm.land/lipgloss/v2 v2.1.1`.
