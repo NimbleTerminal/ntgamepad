@@ -269,12 +269,14 @@ Node when Node is installed. [AGENTS.md](./AGENTS.md) states the repository's
 rules, and [docs/SOURCES.md](./docs/SOURCES.md) where each protocol and
 capture comes from. On pushes and pull requests, Ubuntu CI runs
 `task fuzz-smoke` against the Linux joystick decoder, browser mappings,
-Switch 2 and DualSense reports, and USB descriptors. Open work is in
+Switch 2 and DualSense reports, USB descriptors, DualSense slot reconciliation,
+deadzone/edge math, and viewer rendering. Open work is in
 [ROADMAP.md](./ROADMAP.md).
 
 ```sh
 task ci                 # the full gate (includes TinyGo -gc=boehm checks when installed)
-task fuzz-smoke         # every fuzz target, 5s each (override with FUZZTIME=30s)
+task fuzz-smoke         # every fuzz target across library and examples (override with FUZZTIME=30s)
+task bench              # compare benchmarks across Go and TinyGo (-gc=boehm) into dist/bench/
 task test:wasm          # the browser reader, as WebAssembly, in Node
 task test:tinygo        # the browser reader and viewer, via TinyGo (-gc=boehm), in Node
 task probe              # print what the attached controllers report

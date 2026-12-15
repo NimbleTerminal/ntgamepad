@@ -20,6 +20,12 @@ type dualSenseSlots [MaxPads]dualSenseSlot
 // keeps using the established transport when several pairings are possible.
 // Both sample slices are scratch space owned by the current poll.
 func (slots *dualSenseSlots) assign(table *slotTable, gc, hid []dualSenseSample, preferGC bool, dst []State) []State {
+	for i := range gc {
+		gc[i].state.Index = -1
+	}
+	for i := range hid {
+		hid[i].state.Index = -1
+	}
 	for i, slot := range slots {
 		if slot.owner == (slotKey{}) {
 			continue
@@ -44,12 +50,18 @@ func (slots *dualSenseSlots) assign(table *slotTable, gc, hid []dualSenseSample,
 	pendingGC, pendingHID := gbuf[:0], hbuf[:0]
 	for i := range gc {
 		g := &gc[i]
+		if g.key == (slotKey{}) || sampleFor(gc[:i], g.key) != nil {
+			continue
+		}
 		if g.state.Index < 0 || slots[g.state.Index].hid == (slotKey{}) {
 			pendingGC = append(pendingGC, g)
 		}
 	}
 	for i := range hid {
 		h := &hid[i]
+		if h.key == (slotKey{}) || sampleFor(hid[:i], h.key) != nil {
+			continue
+		}
 		if h.state.Index < 0 || slots[h.state.Index].gc == (slotKey{}) {
 			pendingHID = append(pendingHID, h)
 		}
@@ -128,6 +140,9 @@ func preferFrameworkSamples(gc, hid []*dualSenseSample, preferGC bool) bool {
 }
 
 func sampleFor(samples []dualSenseSample, key slotKey) *dualSenseSample {
+	if key == (slotKey{}) {
+		return nil
+	}
 	for i := range samples {
 		if samples[i].key == key {
 			return &samples[i]

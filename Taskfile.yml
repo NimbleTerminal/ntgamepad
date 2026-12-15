@@ -8,6 +8,8 @@ env:
 
 vars:
   FUZZTIME: 5s
+  BENCH_PKGS: '. examples:./pad'
+  BENCH_TOOLCHAINS: 'gc gc-js gc-wasip1 tinygo-js tinygo-wasip1'
   TOOLCHAIN: '{{.TOOLCHAIN | default "go"}}'
   TINYGO_MIN: 0.45.0
   TINYGO_CHECK: |
@@ -70,16 +72,108 @@ tasks:
       - go -C examples test -mod=readonly -count=1 ./...
 
   fuzz-smoke:
-    desc: 'Run every fuzz target for FUZZTIME (default 5s)'
+    desc: 'Run every fuzz target in the library and examples for FUZZTIME (default 5s)'
     cmds:
       - |
         set -o pipefail
-        targets=$(go test -mod=readonly -list '^Fuzz' . | sed -n '/^Fuzz/p')
-        if [ -z "$targets" ]; then echo 'No fuzz targets found' >&2; exit 1; fi
-        for target in $targets; do
-          echo "Fuzzing $target"
-          go test -mod=readonly -run='^$' -fuzz="^${target}$" -fuzztime={{.FUZZTIME}} .
+        found=0
+        for spec in ".:." "examples:./pad"; do
+          dir="${spec%%:*}"
+          pkg="${spec#*:}"
+          targets=$(go -C "$dir" test -mod=readonly -list '^Fuzz' "$pkg" | sed -n '/^Fuzz/p')
+          for target in $targets; do
+            found=1
+            echo "Fuzzing $dir ($pkg) $target"
+            GOMAXPROCS=1 go -C "$dir" test -mod=readonly -parallel=1 -run='^$' -fuzz="^${target}$" -fuzztime={{.FUZZTIME}} "$pkg"
+          done
         done
+        if [ "$found" -eq 0 ]; then echo 'No fuzz targets found' >&2; exit 1; fi
+
+  bench:
+    desc: 'Run benchmarks across Go and TinyGo (-gc=boehm) into dist/bench/ and compare with benchstat (vars BENCH, PKGS, TOOLCHAINS, COUNT, BENCHTIME, OUT, BASE)'
+    silent: true
+    vars:
+      BENCH: '{{.BENCH | default "."}}'
+      PKGS: '{{.PKGS | default .BENCH_PKGS}}'
+      TOOLCHAINS: '{{.TOOLCHAINS | default .BENCH_TOOLCHAINS}}'
+      COUNT: '{{.COUNT | default "5"}}'
+      BENCHTIME: '{{.BENCHTIME | default "500ms"}}'
+      OUT: '{{.OUT | default "dist/bench"}}'
+      BASE: '{{.BASE | default ""}}'
+    cmds:
+      - |
+        root=$(pwd)
+        out="$root/{{.OUT}}"
+        mkdir -p "$out"
+        export PATH="$(go env GOROOT)/lib/wasm:$PATH"
+        export GOTOOLCHAIN="${GOTOOLCHAIN:-$(awk '$1 == "go" { print "go" $2; exit }' go.mod)}"
+        bench='{{.BENCH}}'
+        done=""
+        for tc in {{.TOOLCHAINS}}; do
+          case $tc in
+            gc) need=go ;;
+            gc-js|tinygo-js) need=node ;;
+            gc-wasip1|tinygo-wasip1) need=wasmtime ;;
+            *) echo "bench: unknown toolchain $tc (one of {{.BENCH_TOOLCHAINS}})"; exit 1 ;;
+          esac
+          case $tc in tinygo-*) command -v tinygo >/dev/null 2>&1 || need=tinygo ;; esac
+          if ! command -v $need >/dev/null 2>&1; then
+            echo "bench: skipping $tc: no $need"
+            continue
+          fi
+          case $tc in
+            tinygo-*)
+              {{.TINYGO_CHECK | indent 14 | trim}}
+              ;;
+          esac
+          : > "$out/$tc.txt"
+          : > "$out/$tc.log"
+          for spec in {{.PKGS}}; do
+            case $spec in
+              *:*) dir=${spec%%:*}; pkg=${spec#*:} ;;
+              *) dir=.; pkg=$spec ;;
+            esac
+            echo "bench: $tc $spec"
+            status=0
+            case $tc in
+              gc) (cd "$root/$dir" && go test -mod=readonly -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
+              gc-js) (cd "$root/$dir" && GOOS=js GOARCH=wasm go test -mod=readonly -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
+              gc-wasip1) (cd "$root/$dir" && GOOS=wasip1 GOARCH=wasm go test -mod=readonly -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
+              tinygo-js) (cd "$root/$dir" && tinygo test -target=wasm -gc=boehm -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
+              tinygo-wasip1) (cd "$root/$dir" && tinygo test -target=wasip1 -gc=boehm -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
+            esac > "$out/.out" 2> "$out/.err" || status=$?
+            if [ $status -eq 0 ]; then
+              cat "$out/.out" >> "$out/$tc.txt"
+            else
+              echo "bench: $tc could not run $spec; see {{.OUT}}/$tc.log"
+              { echo "=== $spec"; cat "$out/.out" "$out/.err"; } >> "$out/$tc.log"
+            fi
+          done
+          rm -f "$out/.out" "$out/.err"
+          done="$done $tc"
+        done
+        cd "$out"
+        if command -v benchstat >/dev/null 2>&1; then
+          bs() { benchstat -ignore goos,goarch,cpu,/gomaxprocs "$@"; }
+          files=""
+          for tc in $done; do files="$files $tc.txt"; done
+          if [ -n "$files" ]; then
+            bs $files > toolchains.txt 2>&1 || true
+            echo "bench: toolchains compared in {{.OUT}}/toolchains.txt"
+          fi
+          if [ -n '{{.BASE}}' ]; then
+            base='{{.BASE}}'
+            case $base in /*) ;; *) base="$root/$base" ;; esac
+            for tc in $done; do
+              if [ -f "$base/$tc.txt" ]; then
+                cp "$base/$tc.txt" "base-$tc.txt"
+                bs "base-$tc.txt" "$tc.txt" > "since-base-$tc.txt" 2>&1 || true
+                rm -f "base-$tc.txt"
+                echo "bench: $tc against {{.BASE}} in {{.OUT}}/since-base-$tc.txt"
+              fi
+            done
+          fi
+        fi
 
   test:wasm:
     desc: 'Run the browser reader, compiled to WebAssembly, in Node against a made-up navigator.getGamepads'

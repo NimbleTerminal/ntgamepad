@@ -85,9 +85,16 @@ has been tried apart from what has only been compiled:
   compiled to WebAssembly with Go and TinyGo (`-gc=boehm`), in Node against a
   made-up `navigator.getGamepads`. Touching `gamepad_js.go` without it is
   unverified.
-- `task fuzz-smoke` discovers and runs every `Fuzz*` target briefly.
-  Everything that decodes bytes from a device or a browser has one; a new
-  decoder gets one.
+- `task fuzz-smoke` discovers and runs every `Fuzz*` target in `.` and
+  `examples/pad` briefly. Everything that decodes bytes from a device or a
+  browser, reconciles controller slots, or renders untrusted `State` values
+  has one; keep seeds under ~1 KB so fleet minimization stays fast.
+- `task bench` times the decoder, slot-reconciliation, and viewer benchmarks
+  across Go natively, Go's WebAssembly (`js` and `wasip1`), and TinyGo's
+  (`-gc=boehm`), writing `dist/bench/` and comparing toolchains with
+  `benchstat` when installed. Keep benchmark results in package variables so
+  TinyGo does not eliminate unused work, and hold library poll paths at zero
+  allocations.
 - `task web:build` builds both browser demos (`examples/pad` via booba and
   `cmd/ntgamepad-web`). Pass `TOOLCHAIN=tinygo` for TinyGo (`-gc=boehm
   -no-debug`, paired with `booba-assets --toolchain tinygo`); keep

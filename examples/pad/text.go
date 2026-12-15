@@ -79,6 +79,7 @@ const (
 // textPad draws one controller in cells. A State that is not connected draws
 // with nothing lit.
 func textPad(p ntgamepad.State) string {
+	p = clampPad(p)
 	g := newGrid(textW, textH)
 	key := func(x, y int, label string, b ntgamepad.Button) {
 		st := &styleOff

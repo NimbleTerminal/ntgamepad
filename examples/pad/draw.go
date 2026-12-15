@@ -266,10 +266,30 @@ func bodyColor(connected bool) color.Color {
 // drawn on first use.
 var bases [2]*image.RGBA
 
+// clampPad holds an untrusted State to the standard ranges, and zeroes a
+// disconnected controller so nothing lights or deflects.
+func clampPad(p ntgamepad.State) ntgamepad.State {
+	if !p.Connected {
+		return ntgamepad.State{}
+	}
+	clamp := func(v, lo, hi float64) float64 {
+		if math.IsNaN(v) {
+			return 0
+		}
+		return min(hi, max(lo, v))
+	}
+	p.LeftX, p.LeftY = clamp(p.LeftX, -1, 1), clamp(p.LeftY, -1, 1)
+	p.RightX, p.RightY = clamp(p.RightX, -1, 1), clamp(p.RightY, -1, 1)
+	p.LeftTrigger = clamp(p.LeftTrigger, 0, 1)
+	p.RightTrigger = clamp(p.RightTrigger, 0, 1)
+	return p
+}
+
 // drawPad renders one controller: a copy of the unchanging base with what is
 // held lit, the stick caps where the sticks are, and the trigger travel. A
 // State that is not connected draws the outline alone.
 func drawPad(p ntgamepad.State) *image.RGBA {
+	p = clampPad(p)
 	which := 0
 	if p.Connected {
 		which = 1
