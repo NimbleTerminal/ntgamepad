@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Neomantra Corp.
 
-//go:build !js && (!darwin || tinygo) && !linux
+//go:build !js && (!darwin || tinygo) && (!linux || wasip1 || wasip2 || tinygo.wasi || tinygo.wasm)
 
 package ntgamepad
 

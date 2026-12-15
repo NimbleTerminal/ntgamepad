@@ -37,6 +37,16 @@ jobs:
         uses: acifani/setup-tinygo@v3
         with:
           tinygo-version: '0.45.0'
+      - name: Set up Wasmtime
+        if: matrix.os == 'ubuntu-latest'
+        uses: bytecodealliance/actions/wasmtime/setup@v1
+        with:
+          version: '51.0.1'
+      - name: Set up wasm-tools
+        if: matrix.os == 'ubuntu-latest'
+        uses: bytecodealliance/actions/wasm-tools/setup@v1
+        with:
+          version: '1.264.0'
       - name: Check, vet, and test
         run: task ci
       - name: Fuzz briefly

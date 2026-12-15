@@ -262,10 +262,13 @@ ntpicture are not dependencies of the library.
   (via booba) compile with `tinygo build -target=wasm -opt=2 -gc=boehm -no-debug`
   (`task web:build TOOLCHAIN=tinygo`, paired with `booba-assets --toolchain tinygo`).
   Use `-gc=boehm` for sustained frame-rate UI allocation in the browser.
-- **Linux (`GOOS=linux`)**: the `/dev/input/js*` reader builds natively with TinyGo.
-- **macOS, Windows, WASI (`wasip1`, `wasip2`)**: builds and passes unit tests
-  under TinyGo without linking `goffi`, reporting `NoteUnsupportedPlatform` at
+- **Linux (`GOOS=linux`)**: the `/dev/input/js*` reader builds and passes unit
+  tests natively with TinyGo.
+- **macOS and WASI (`wasip1`, `wasip2`)**: build and pass unit tests under
+  TinyGo without linking `goffi`, reporting `NoteUnsupportedPlatform` at
   runtime (macOS controller frameworks require standard Go's `goffi` bridge).
+  Windows selects the same no-op fallback, though TinyGo is not tested on
+  Windows in CI.
 
 ## Testing code that uses it
 

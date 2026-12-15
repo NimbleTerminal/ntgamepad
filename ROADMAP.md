@@ -53,3 +53,6 @@ move to Done with their commit. A prompt an item points to is in
 - [x] **Browser demo published** at <https://nimbleterminal.github.io/ntgamepad/>.
 - [x] **v0.2.0**: every controller macOS supports in a terminal program,
   through the system framework; a DualSense HID driver; `Notes()`.
+- [x] **v0.3.0**: TinyGo 0.45.0+ support across browser (`-gc=boehm`), Linux,
+  and portable/WASI targets; expanded fuzz targets and multi-toolchain
+  benchmarks (`task bench`).

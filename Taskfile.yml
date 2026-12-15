@@ -13,9 +13,13 @@ vars:
   TOOLCHAIN: '{{.TOOLCHAIN | default "go"}}'
   TINYGO_MIN: 0.45.0
   TINYGO_CHECK: |
-    tinygo_version=$(tinygo version 2>/dev/null | awk '{print $3}')
+    tinygo_version=$(tinygo version 2>/dev/null | awk '$1 == "tinygo" && $2 == "version" {print $3; exit}')
     case "$tinygo_version" in
-      ''|*[!0-9.]*|.*|*.) echo "ntgamepad needs a TinyGo release of {{.TINYGO_MIN}} or newer; tinygo version says: $(tinygo version 2>&1)"; exit 1 ;;
+      ''|*[!0-9.]*|.*|*.|*..*|*.*.*.*)
+        echo "ntgamepad needs a TinyGo release of {{.TINYGO_MIN}} or newer; tinygo version says: $(tinygo version 2>&1)"; exit 1 ;;
+      *.*.*) ;;
+      *)
+        echo "ntgamepad needs a TinyGo release of {{.TINYGO_MIN}} or newer; tinygo version says: $(tinygo version 2>&1)"; exit 1 ;;
     esac
     if [ "$(printf '%s\n%s\n' '{{.TINYGO_MIN}}' "$tinygo_version" | sort -t. -k1,1n -k2,2n -k3,3n | head -n 1)" != '{{.TINYGO_MIN}}' ]; then
       echo "ntgamepad needs TinyGo {{.TINYGO_MIN}} or newer, not $tinygo_version"
@@ -209,14 +213,18 @@ tasks:
         (cd examples && tinygo test -gc=boehm ./pad)
         tinygo test -target=wasm -gc=boehm .
         (cd examples && tinygo test -target=wasm -gc=boehm ./pad)
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
         if command -v wasmtime >/dev/null 2>&1; then
           tinygo test -target=wasip1 -gc=precise -tags="runtime_asserts noasm" ./...
-          tinygo test -target=wasip2 -gc=precise -tags="runtime_asserts noasm" ./...
+          if command -v wasm-tools >/dev/null 2>&1; then
+            tinygo test -target=wasip2 -gc=precise -tags="runtime_asserts noasm" ./...
+          fi
         else
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
           tinygo test -c -target=wasip1 -gc=precise -tags="runtime_asserts noasm" -o "$tmp/wasip1.wasm" .
-          tinygo test -c -target=wasip2 -gc=precise -tags="runtime_asserts noasm" -o "$tmp/wasip2.wasm" .
+          if command -v wasm-tools >/dev/null 2>&1; then
+            tinygo test -c -target=wasip2 -gc=precise -tags="runtime_asserts noasm" -o "$tmp/wasip2.wasm" .
+          fi
         fi
 
   screenshots:
@@ -318,10 +326,14 @@ tasks:
           trap 'rm -rf "$tmp"' EXIT
           if command -v wasmtime >/dev/null 2>&1; then
             tinygo test -target=wasip1 -gc=precise -tags="runtime_asserts noasm" ./...
-            tinygo test -target=wasip2 -gc=precise -tags="runtime_asserts noasm" ./...
+            if command -v wasm-tools >/dev/null 2>&1; then
+              tinygo test -target=wasip2 -gc=precise -tags="runtime_asserts noasm" ./...
+            fi
           else
             tinygo test -c -target=wasip1 -gc=precise -tags="runtime_asserts noasm" -o "$tmp/wasip1.wasm" .
-            tinygo test -c -target=wasip2 -gc=precise -tags="runtime_asserts noasm" -o "$tmp/wasip2.wasm" .
+            if command -v wasm-tools >/dev/null 2>&1; then
+              tinygo test -c -target=wasip2 -gc=precise -tags="runtime_asserts noasm" -o "$tmp/wasip2.wasm" .
+            fi
           fi
           tinygo build -o "$tmp/probe" ./cmd/ntgamepad-probe
           GOOS=linux GOARCH=amd64 tinygo build -o "$tmp/probe-linux" ./cmd/ntgamepad-probe

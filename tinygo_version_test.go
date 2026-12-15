@@ -11,6 +11,33 @@ import (
 // tinygoMin is the oldest TinyGo release ntgamepad supports (Taskfile.yml's TINYGO_MIN).
 const tinygoMin = "0.45.0"
 
+// tinygoVersionCases are shared by TestTinyGoReleaseAtLeast and
+// TestTaskfileTinyGoCheckMatches so the Go helper and Taskfile.yml's shell
+// check are exercised against the same inputs.
+var tinygoVersionCases = []struct {
+	version string
+	want    bool
+}{
+	{"0.45.0", true},
+	{"0.45.1", true},
+	{"0.46.0", true},
+	{"0.100.0", true},
+	{"1.0.0", true},
+	{"0.44.1", false},
+	{"0.9.0", false},
+	{"0.46", false},
+	{"0.45", false},
+	{"0", false},
+	{"0.45.0.1", false},
+	{"0..45", false},
+	{".45.0", false},
+	{"0.45.", false},
+	{"0.46.0-dev-1b42440", false},
+	{"0.46.0-dev", false},
+	{"+0.45.0", false},
+	{"", false},
+}
+
 // tinygoReleaseAtLeast reports whether version is a three-part release number
 // (not a development or pre-release build) no older than minVersion.
 func tinygoReleaseAtLeast(version, minVersion string) bool {
@@ -45,22 +72,9 @@ func tinygoReleaseAtLeast(version, minVersion string) bool {
 // A TinyGo release of 0.45.0 or newer is accepted; an older release, a
 // development build, or anything that is not three numbers is rejected.
 func TestTinyGoReleaseAtLeast(t *testing.T) {
-	for version, want := range map[string]bool{
-		"0.45.0":             true,
-		"0.45.1":             true,
-		"0.46.0":             true,
-		"0.100.0":            true,
-		"1.0.0":              true,
-		"0.44.1":             false,
-		"0.9.0":              false,
-		"0.46.0-dev-1b42440": false,
-		"0.46.0-dev":         false,
-		"0.45":               false,
-		"+0.45.0":            false,
-		"":                   false,
-	} {
-		if got := tinygoReleaseAtLeast(version, tinygoMin); got != want {
-			t.Errorf("tinygoReleaseAtLeast(%q, %q) = %v, want %v", version, tinygoMin, got, want)
+	for _, tc := range tinygoVersionCases {
+		if got := tinygoReleaseAtLeast(tc.version, tinygoMin); got != tc.want {
+			t.Errorf("tinygoReleaseAtLeast(%q, %q) = %v, want %v", tc.version, tinygoMin, got, tc.want)
 		}
 	}
 }
