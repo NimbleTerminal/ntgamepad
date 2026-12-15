@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Neomantra Corp.
 
-//go:build darwin && !js
+//go:build darwin && !js && !tinygo
 
 package ntgamepad
 

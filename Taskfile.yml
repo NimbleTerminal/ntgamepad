@@ -9,7 +9,7 @@ env:
 vars:
   FUZZTIME: 5s
   BENCH_PKGS: '. examples:./pad'
-  BENCH_TOOLCHAINS: 'gc gc-js gc-wasip1 tinygo-js tinygo-wasip1'
+  BENCH_TOOLCHAINS: 'gc tinygo gc-js gc-wasip1 tinygo-js tinygo-wasip1'
   TOOLCHAIN: '{{.TOOLCHAIN | default "go"}}'
   TINYGO_MIN: 0.45.0
   TINYGO_CHECK: |
@@ -112,17 +112,18 @@ tasks:
         for tc in {{.TOOLCHAINS}}; do
           case $tc in
             gc) need=go ;;
+            tinygo) need=tinygo ;;
             gc-js|tinygo-js) need=node ;;
             gc-wasip1|tinygo-wasip1) need=wasmtime ;;
             *) echo "bench: unknown toolchain $tc (one of {{.BENCH_TOOLCHAINS}})"; exit 1 ;;
           esac
-          case $tc in tinygo-*) command -v tinygo >/dev/null 2>&1 || need=tinygo ;; esac
+          case $tc in tinygo|tinygo-*) command -v tinygo >/dev/null 2>&1 || need=tinygo ;; esac
           if ! command -v $need >/dev/null 2>&1; then
             echo "bench: skipping $tc: no $need"
             continue
           fi
           case $tc in
-            tinygo-*)
+            tinygo|tinygo-*)
               {{.TINYGO_CHECK | indent 14 | trim}}
               ;;
           esac
@@ -137,10 +138,11 @@ tasks:
             status=0
             case $tc in
               gc) (cd "$root/$dir" && go test -mod=readonly -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
+              tinygo) (cd "$root/$dir" && tinygo test -opt=2 -gc=boehm -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
               gc-js) (cd "$root/$dir" && GOOS=js GOARCH=wasm go test -mod=readonly -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
               gc-wasip1) (cd "$root/$dir" && GOOS=wasip1 GOARCH=wasm go test -mod=readonly -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
-              tinygo-js) (cd "$root/$dir" && tinygo test -target=wasm -gc=boehm -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
-              tinygo-wasip1) (cd "$root/$dir" && tinygo test -target=wasip1 -gc=boehm -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
+              tinygo-js) (cd "$root/$dir" && tinygo test -target=wasm -opt=2 -gc=boehm -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
+              tinygo-wasip1) (cd "$root/$dir" && tinygo test -target=wasip1 -opt=2 -gc=boehm -run '^$' -bench "$bench" -benchmem -count {{.COUNT}} -benchtime {{.BENCHTIME}} "$pkg") ;;
             esac > "$out/.out" 2> "$out/.err" || status=$?
             if [ $status -eq 0 ]; then
               cat "$out/.out" >> "$out/$tc.txt"
@@ -183,8 +185,16 @@ tasks:
     cmds:
       - GOOS=js GOARCH=wasm go test -mod=readonly -count=1 -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" .
 
+  tinygo:version:
+    aliases: [tinygo-version]
+    desc: 'Fail unless tinygo is a TinyGo release of TINYGO_MIN (0.45.0) or newer'
+    silent: true
+    cmds:
+      - |
+        {{.TINYGO_CHECK | indent 8 | trim}}
+
   test:tinygo:
-    desc: 'Run the browser reader and viewer tests, compiled with TinyGo (-gc=boehm), in Node'
+    desc: 'Run the library and viewer tests under TinyGo (native, js/wasm in Node, and WASI)'
     preconditions:
       - sh: command -v node
         msg: 'task test:tinygo needs Node.js'
@@ -194,8 +204,20 @@ tasks:
       - |
         {{.TINYGO_CHECK | indent 8 | trim}}
         export GOTOOLCHAIN="${GOTOOLCHAIN:-$(awk '$1 == "go" { print "go" $2; exit }' go.mod)}"
+        tinygo test -gc=precise -tags="runtime_asserts noasm" ./...
+        tinygo test -gc=boehm ./...
+        (cd examples && tinygo test -gc=boehm ./pad)
         tinygo test -target=wasm -gc=boehm .
         (cd examples && tinygo test -target=wasm -gc=boehm ./pad)
+        if command -v wasmtime >/dev/null 2>&1; then
+          tinygo test -target=wasip1 -gc=precise -tags="runtime_asserts noasm" ./...
+          tinygo test -target=wasip2 -gc=precise -tags="runtime_asserts noasm" ./...
+        else
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          tinygo test -c -target=wasip1 -gc=precise -tags="runtime_asserts noasm" -o "$tmp/wasip1.wasm" .
+          tinygo test -c -target=wasip2 -gc=precise -tags="runtime_asserts noasm" -o "$tmp/wasip2.wasm" .
+        fi
 
   screenshots:
     desc: 'Regenerate docs/images/pad-*.png from the controller viewer''s render test'
@@ -220,8 +242,8 @@ tasks:
           tinygo)
             {{.TINYGO_CHECK | indent 12 | trim}}
             export GOTOOLCHAIN="${GOTOOLCHAIN:-$(awk '$1 == "go" { print "go" $2; exit }' go.mod)}"
-            (cd examples && tinygo build -target=wasm -gc=boehm -no-debug -o ../web/demos/pad.wasm ./pad)
-            tinygo build -target=wasm -gc=boehm -no-debug -o web/demo.wasm ./cmd/ntgamepad-web
+            (cd examples && tinygo build -target=wasm -opt=2 -gc=boehm -no-debug -o ../web/demos/pad.wasm ./pad)
+            tinygo build -target=wasm -opt=2 -gc=boehm -no-debug -o web/demo.wasm ./cmd/ntgamepad-web
             ;;
           *)
             printf 'unknown TOOLCHAIN %q: expected go or tinygo\n' "{{.TOOLCHAIN}}" >&2
@@ -229,6 +251,21 @@ tasks:
             ;;
         esac
       - go -C examples tool booba-assets --toolchain "{{.TOOLCHAIN}}" --no-index ../web
+
+  web:check:
+    desc: 'Check site JavaScript syntax, required assets, and both WASM demos in Node'
+    preconditions:
+      - sh: command -v node
+        msg: 'task web:check needs Node.js'
+    cmds:
+      - node --check web/site.js
+      - node --check web/compat.js
+      - test -s web/demos/pad.wasm
+      - test -s web/demo.wasm
+      - test -s web/booba/booba.js
+      - test -s web/ntwebterm/ntwebterm.js
+      - test -s web/wasm_exec.js
+      - node scripts/smoke-web.mjs web
 
   web:serve:
     desc: 'Build the browser demos and serve them at http://127.0.0.1:8017/ (TOOLCHAIN=go|tinygo)'
@@ -264,18 +301,30 @@ tasks:
       - task: check:tinygo
 
   check:tinygo:
-    desc: 'Test and build the browser packages with TinyGo (-gc=boehm) when tinygo is installed'
+    desc: 'Test and build native, WASI, Linux, and browser packages with TinyGo (>= 0.45.0) when tinygo is installed'
     cmds:
       - |
         if command -v tinygo >/dev/null 2>&1; then
           {{.TINYGO_CHECK | indent 10 | trim}}
           export GOTOOLCHAIN="${GOTOOLCHAIN:-$(awk '$1 == "go" { print "go" $2; exit }' go.mod)}"
+          tinygo test -gc=precise -tags="runtime_asserts noasm" ./...
+          tinygo test -gc=boehm ./...
+          (cd examples && tinygo test -gc=boehm ./pad)
           if [ "$(go env GOHOSTOS)" != windows ] && command -v node >/dev/null 2>&1; then
             tinygo test -target=wasm -gc=boehm .
             (cd examples && tinygo test -target=wasm -gc=boehm ./pad)
           fi
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          (cd examples && tinygo build -target=wasm -gc=boehm -no-debug -o "$tmp/pad.wasm" ./pad)
-          tinygo build -target=wasm -gc=boehm -no-debug -o "$tmp/demo.wasm" ./cmd/ntgamepad-web
+          if command -v wasmtime >/dev/null 2>&1; then
+            tinygo test -target=wasip1 -gc=precise -tags="runtime_asserts noasm" ./...
+            tinygo test -target=wasip2 -gc=precise -tags="runtime_asserts noasm" ./...
+          else
+            tinygo test -c -target=wasip1 -gc=precise -tags="runtime_asserts noasm" -o "$tmp/wasip1.wasm" .
+            tinygo test -c -target=wasip2 -gc=precise -tags="runtime_asserts noasm" -o "$tmp/wasip2.wasm" .
+          fi
+          tinygo build -o "$tmp/probe" ./cmd/ntgamepad-probe
+          GOOS=linux GOARCH=amd64 tinygo build -o "$tmp/probe-linux" ./cmd/ntgamepad-probe
+          (cd examples && tinygo build -target=wasm -opt=2 -gc=boehm -no-debug -o "$tmp/pad.wasm" ./pad)
+          tinygo build -target=wasm -opt=2 -gc=boehm -no-debug -o "$tmp/demo.wasm" ./cmd/ntgamepad-web
         fi

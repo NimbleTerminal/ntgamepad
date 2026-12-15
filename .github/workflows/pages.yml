@@ -37,13 +37,7 @@ jobs:
           task web:build
           cp LICENSE web/LICENSE
       - name: Check the site
-        run: |
-          node --check web/site.js
-          node --check web/compat.js
-          test -s web/demos/pad.wasm
-          test -s web/demo.wasm
-          test -s web/booba/booba.js
-          test -s web/wasm_exec.js
+        run: task web:check
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

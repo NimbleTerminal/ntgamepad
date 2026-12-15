@@ -18,10 +18,14 @@ widening the public API.
 
 - **No cgo.** Everything builds with `CGO_ENABLED=0` for macOS, Linux,
   Windows and `js/wasm`. System libraries are reached through goffi, on
-  macOS only; `task cross` holds that the others do not link it.
+  macOS under standard Go only (`!tinygo`); `task cross` holds that the
+  others do not link it, and TinyGo on macOS falls back to `gamepad_other.go`.
 - **Dependencies**: the library depends on goffi and nothing else. Bubble
   Tea, booba and ntpicture belong to `examples/`, a module of its own. Keep
   `go.mod` on Go 1.26.x (`goffi v0.6.8`) while TinyGo 0.45 targets Go <= 1.26.
+  Every TinyGo task requires a TinyGo release of 0.45.0 or newer
+  (`TINYGO_MIN` / `task tinygo:version`), rejecting older releases and
+  development builds.
 - **One layout.** Every platform reports the W3C Standard Gamepad: sticks in
   [-1, 1] with +X right and **+Y up**, triggers in [0, 1], sixteen buttons.
   Buttons are named by position (`ButtonSouth`), never by the letter a
@@ -80,25 +84,29 @@ has been tried apart from what has only been compiled:
 - `task ci` is the gate: format, tidy, vet for six targets, the tests of the
   library and of `examples/`, on Unix when Node is installed `task test:wasm`
   (Go's Node runner is a shell script, skipped on Windows), and when TinyGo
-  (>= 0.45.0) is installed `task check:tinygo` (`-target=wasm -gc=boehm`).
+  (>= 0.45.0) is installed `task check:tinygo` (native `-gc=precise
+  -tags="runtime_asserts noasm"` and `-gc=boehm`, `js/wasm -gc=boehm`,
+  `wasip1`/`wasip2`, Linux cross-build, and browser WASM builds).
 - `task test:wasm` and `task test:tinygo` run the browser reader itself,
   compiled to WebAssembly with Go and TinyGo (`-gc=boehm`), in Node against a
-  made-up `navigator.getGamepads`. Touching `gamepad_js.go` without it is
-  unverified.
+  made-up `navigator.getGamepads` (and `test:tinygo` also runs native and WASI
+  tests). Touching `gamepad_js.go` without them is unverified.
 - `task fuzz-smoke` discovers and runs every `Fuzz*` target in `.` and
   `examples/pad` briefly. Everything that decodes bytes from a device or a
   browser, reconciles controller slots, or renders untrusted `State` values
   has one; keep seeds under ~1 KB so fleet minimization stays fast.
 - `task bench` times the decoder, slot-reconciliation, and viewer benchmarks
-  across Go natively, Go's WebAssembly (`js` and `wasip1`), and TinyGo's
-  (`-gc=boehm`), writing `dist/bench/` and comparing toolchains with
-  `benchstat` when installed. Keep benchmark results in package variables so
-  TinyGo does not eliminate unused work, and hold library poll paths at zero
-  allocations.
+  across Go natively, TinyGo natively (`-opt=2 -gc=boehm`), Go's WebAssembly
+  (`js` and `wasip1`), and TinyGo's (`-opt=2 -gc=boehm`), writing
+  `dist/bench/` and comparing toolchains with `benchstat` when installed. Keep
+  benchmark results in package variables so TinyGo does not eliminate unused
+  work, and hold library poll paths at zero allocations.
 - `task web:build` builds both browser demos (`examples/pad` via booba and
-  `cmd/ntgamepad-web`). Pass `TOOLCHAIN=tinygo` for TinyGo (`-gc=boehm
-  -no-debug`, paired with `booba-assets --toolchain tinygo`); keep
-  `web/site.js` compatible with both `wasm_exec.js` lifecycles.
+  `cmd/ntgamepad-web`), and `task web:check` smoke-tests both built `.wasm`
+  binaries in Node against the exported `web/wasm_exec.js`. Pass
+  `TOOLCHAIN=tinygo` for TinyGo (`-target=wasm -opt=2 -gc=boehm -no-debug`,
+  paired with `booba-assets --toolchain tinygo`); keep `web/site.js`
+  compatible with both `wasm_exec.js` lifecycles.
 - `task probe` and `task pad` are the checks with a controller attached.
 - Tests state the behaviour they hold, in a comment, and never call `Open`
   to mean "a controller is there": hardware is absent in CI.

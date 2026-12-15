@@ -42,8 +42,10 @@ jobs:
       - name: Fuzz briefly
         if: matrix.os == 'ubuntu-latest'
         run: task fuzz-smoke
-      - name: Build the browser demos
+      - name: Build and smoke-test the browser demos
         if: matrix.os == 'ubuntu-latest'
         run: |
           task web:build TOOLCHAIN=tinygo
+          task web:check
           task web:build
+          task web:check

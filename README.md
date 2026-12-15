@@ -30,7 +30,7 @@ DualSense**, which the system shows only to programs with a main run loop.
 go get nimbleterminal.dev/ntgamepad@latest
 ```
 
-Requires Go 1.26.8 or later.
+Requires Go 1.26.8 or later (also supports [TinyGo](https://tinygo.org/) 0.45.0 or newer; see [TinyGo](#tinygo)).
 
 ```go
 pad := ntgamepad.Open()
@@ -254,6 +254,19 @@ terminal, is at `plain.html`.
 The viewer lives in its own module, `examples/`, so that Bubble Tea, booba and
 ntpicture are not dependencies of the library.
 
+### TinyGo
+
+`ntgamepad` supports TinyGo releases starting at **0.45.0** (`task tinygo:version`):
+
+- **Browser (`-target=wasm`)**: both `cmd/ntgamepad-web` and `examples/pad`
+  (via booba) compile with `tinygo build -target=wasm -opt=2 -gc=boehm -no-debug`
+  (`task web:build TOOLCHAIN=tinygo`, paired with `booba-assets --toolchain tinygo`).
+  Use `-gc=boehm` for sustained frame-rate UI allocation in the browser.
+- **Linux (`GOOS=linux`)**: the `/dev/input/js*` reader builds natively with TinyGo.
+- **macOS, Windows, WASI (`wasip1`, `wasip2`)**: builds and passes unit tests
+  under TinyGo without linking `goffi`, reporting `NoteUnsupportedPlatform` at
+  runtime (macOS controller frameworks require standard Go's `goffi` bridge).
+
 ## Testing code that uses it
 
 `Reader` is an interface. Give your code a `Reader` of your own that returns
@@ -278,7 +291,8 @@ task ci                 # the full gate (includes TinyGo -gc=boehm checks when i
 task fuzz-smoke         # every fuzz target across library and examples (override with FUZZTIME=30s)
 task bench              # compare benchmarks across Go and TinyGo (-gc=boehm) into dist/bench/
 task test:wasm          # the browser reader, as WebAssembly, in Node
-task test:tinygo        # the browser reader and viewer, via TinyGo (-gc=boehm), in Node
+task test:tinygo        # native, js/wasm (Node), and WASI tests under TinyGo 0.45+
+task web:check          # smoke-test the built web/ WASM demos in Node
 task probe              # print what the attached controllers report
 task pad                # the controller viewer, in this terminal
 task web:serve          # build and serve the browser demos (pass TOOLCHAIN=tinygo for TinyGo)
